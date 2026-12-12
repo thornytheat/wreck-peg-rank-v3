@@ -25,6 +25,14 @@ class DecayGatePolicy:
     damped_outlier_weight: float = 0.05
     keel_long_tail_floor_weight: float = 0.85
     max_missing_features: int = 3
+    # Hard admission gates: a frozen bath, an out-of-spec PEG molecular weight, or a
+    # non-positive soak duration disqualifies a plan from the leaderboard and weights.
+    # Missing measurements (None / sentinel) never trip these gates, so sparse records
+    # with absent sensors remain admissible for evaluation.
+    bath_freezing_temp_c: float = 0.0
+    peg_molecular_weight_min_da: float = 200.0
+    peg_molecular_weight_max_da: float = 20000.0
+    min_soak_duration_h: float = 0.0
 
 
 @dataclass(frozen=True)

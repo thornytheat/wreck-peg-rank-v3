@@ -10,6 +10,14 @@ class BatchConflictError(RuntimeError):
     """Raised when a batch_id is replayed with a different payload digest."""
 
 
+class RetryExhaustedError(RuntimeError):
+    """Raised when a batch_id is retransmitted with a new payload more than once."""
+
+
+class EpochFenceConflictError(RuntimeError):
+    """Raised when a board revision is adjudicated against an already-superseded epoch fence."""
+
+
 class OptimisticLockError(RuntimeError):
     """Raised when a checkpoint update supplies a stale revision number."""
 
@@ -84,6 +92,7 @@ class ShardLedgerEntry:
     records_payload: list[dict[str, Any]]
     retract_reason: str
     updated_at: str
+    reduction_json: str = ""
 
 
 @dataclass(frozen=True)
@@ -96,3 +105,63 @@ class ArchiveSnapshot:
     active_shards: tuple[str, ...]
     retracted_shards: tuple[str, ...]
     batch_count: int
+
+
+@dataclass(frozen=True)
+class RetryLedgerEntry:
+    """Retry accounting for one batch_id: at most one out-of-order retransmission is honored."""
+
+    batch_id: str
+    original_digest: str
+    retry_digest: str | None
+    retry_count: int
+    updated_at: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "batch_id": self.batch_id,
+            "original_digest": self.original_digest,
+            "retry_digest": self.retry_digest,
+            "retry_count": self.retry_count,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass(frozen=True)
+class EpochFence:
+    """Monotonic per-rule-epoch board fence bumped whenever a revision supersedes prior boards."""
+
+    rule_epoch: str
+    fence_revision: int
+    current_checkpoint_revision: int
+    updated_at: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rule_epoch": self.rule_epoch,
+            "fence_revision": self.fence_revision,
+            "current_checkpoint_revision": self.current_checkpoint_revision,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass(frozen=True)
+class BoardValidityVerdict:
+    """Adjudication of whether a leaderboard produced under an older fence is still usable."""
+
+    rule_epoch: str
+    board_fence_revision: int
+    latest_fence_revision: int
+    current_checkpoint_revision: int
+    usable: bool
+    reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rule_epoch": self.rule_epoch,
+            "board_fence_revision": self.board_fence_revision,
+            "latest_fence_revision": self.latest_fence_revision,
+            "current_checkpoint_revision": self.current_checkpoint_revision,
+            "usable": self.usable,
+            "reason": self.reason,
+        }

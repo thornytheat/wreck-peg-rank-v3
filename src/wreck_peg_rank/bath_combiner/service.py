@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from decimal import Decimal, ROUND_HALF_EVEN
 from typing import Sequence
@@ -87,6 +88,56 @@ def moment_variance(state: ShiftedMomentState, ddof: int = 0) -> float:
     q_dec = Decimal(state.sum_sq_delta_fp) / scale_dec
     centered_sq = q_dec - (s_dec * s_dec) / Decimal(state.count)
     return 0.0 if centered_sq < Decimal("0") else float(centered_sq / Decimal(denom))
+
+
+def reduction_to_json(reduction: ShardReduction) -> str:
+    """Serialize a ShardReduction (integers + moment anchor) to a durable JSON string."""
+    moments = reduction.score_moments
+    return json.dumps(
+        {
+            "rule_epoch": reduction.rule_epoch,
+            "feature_dim": reduction.feature_dim,
+            "active_count": reduction.active_count,
+            "weight_sum_fp": reduction.weight_sum_fp,
+            "loss_sum_fp": reduction.loss_sum_fp,
+            "grad_sums_fp": list(reduction.grad_sums_fp),
+            "moments": {
+                "count": moments.count,
+                "anchor": moments.anchor,
+                "sum_delta_fp": moments.sum_delta_fp,
+                "sum_sq_delta_fp": moments.sum_sq_delta_fp,
+                "scale": moments.scale,
+            },
+            "shard_ids": list(reduction.shard_ids),
+            "canonical_digest": reduction.canonical_digest,
+            "scale": reduction.scale,
+        },
+        ensure_ascii=False,
+    )
+
+
+def reduction_from_json(payload: str) -> ShardReduction:
+    """Reconstruct a ShardReduction from its durable JSON representation."""
+    data = json.loads(payload)
+    moments = ShiftedMomentState(
+        count=int(data["moments"]["count"]),
+        anchor=float(data["moments"]["anchor"]),
+        sum_delta_fp=int(data["moments"]["sum_delta_fp"]),
+        sum_sq_delta_fp=int(data["moments"]["sum_sq_delta_fp"]),
+        scale=int(data["moments"]["scale"]),
+    )
+    return ShardReduction(
+        rule_epoch=str(data["rule_epoch"]),
+        feature_dim=int(data["feature_dim"]),
+        active_count=int(data["active_count"]),
+        weight_sum_fp=int(data["weight_sum_fp"]),
+        loss_sum_fp=int(data["loss_sum_fp"]),
+        grad_sums_fp=tuple(int(v) for v in data["grad_sums_fp"]),
+        score_moments=moments,
+        shard_ids=tuple(str(s) for s in data["shard_ids"]),
+        canonical_digest=str(data["canonical_digest"]),
+        scale=int(data["scale"]),
+    )
 
 
 def empty_reduction(rule_epoch: str, feature_dim: int, scale: int = FIXED_POINT_SCALE) -> ShardReduction:

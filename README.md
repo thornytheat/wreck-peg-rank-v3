@@ -52,10 +52,14 @@ PYTHONPATH=src python3 -m wreck_peg_rank serve --host 127.0.0.1 --port 18557 --d
 
 - `GET /healthz`：服务健康检查与当前档案摘要
 - `GET /routes`：列出所有已注册接口路由
-- `POST /wreck/peg/rank`：提交舱木与 PEG 方案批次并返回精排清单与归档回执
-- `GET /wreck/archive`：查看规则代次、检查点修订号与槽位账本
+- `POST /wreck/peg/rank`：提交舱木与 PEG 方案批次并返回精排清单与归档回执（支持 `allow_retry` 受理每批次唯一一次乱序重传）
+- `GET /wreck/archive`：查看规则代次、检查点修订号、代次围栏与槽位账本
 - `POST /wreck/shards/retract`：撤回指定异常浸泡槽并原子回滚重算权重
 - `POST /wreck/rules`：注册或查询加固规则代次配置
+- `POST /wreck/fence/supersede`：推进代次围栏，使旧围栏榜单失效
+- `POST /wreck/board/adjudicate`：按榜单围栏号裁定旧榜当前是否仍可用
+
+硬准入规则：槽液结冰、PEG 分子量越界或零/负浸泡时长的方案一律隔离，不入榜也不计入权重；缺失测量（含哨兵、`None`、`NaN`）仍可送评。同一有效集合分批修订与整批提交产生完全一致的权重与榜单（每槽定点归约持久化 + 可结合整数合并，单步步进）。
 
 ## 可选容器运行方式
 

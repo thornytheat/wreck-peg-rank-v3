@@ -54,8 +54,10 @@ class NormalizedTimberVector:
     thickness_mm: float
     raw_moisture_pct: float | None
     raw_density_g_cm3: float | None
+    raw_peg_molecular_weight: float | None
     raw_bath_temp_c: float | None
     raw_bath_conc_pct: float | None
+    raw_soak_duration_h: float | None
     raw_chloride_ppm: float | None
 
     @property

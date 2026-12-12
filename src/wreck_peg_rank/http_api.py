@@ -8,7 +8,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlparse
 
-from wreck_peg_rank.hull_archive.contracts import BatchConflictError, OptimisticLockError
+from wreck_peg_rank.hull_archive.contracts import (
+    BatchConflictError,
+    EpochFenceConflictError,
+    OptimisticLockError,
+    RetryExhaustedError,
+)
 from wreck_peg_rank.soak_ranker.contracts import RuleEpochMismatchError
 
 from .pipeline import WreckPegPipeline
@@ -20,6 +25,8 @@ ROUTES_SPEC: list[dict[str, str]] = [
     {"method": "GET", "path": "/wreck/archive", "summary": "Inspect rule epochs, checkpoints, shards"},
     {"method": "POST", "path": "/wreck/shards/retract", "summary": "Retract tank shard and rollback"},
     {"method": "POST", "path": "/wreck/rules", "summary": "Register or update PEG rule epoch"},
+    {"method": "POST", "path": "/wreck/fence/supersede", "summary": "Advance the epoch fence after a conflicting revision"},
+    {"method": "POST", "path": "/wreck/board/adjudicate", "summary": "Adjudicate whether an older leaderboard is still usable"},
 ]
 
 
@@ -113,6 +120,7 @@ class WreckPegRequestHandler(BaseHTTPRequestHandler):
                     shard_id=body.get("shard_id"),
                     batch_size=int(body.get("batch_size", 8)),
                     verify_equivalence=bool(body.get("verify_equivalence", False)),
+                    allow_retry=bool(body.get("allow_retry", False)),
                 )
                 self._send_json(HTTPStatus.OK, result)
                 return
@@ -141,8 +149,26 @@ class WreckPegRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.CREATED, record.to_dict())
                 return
 
+            if path == "/wreck/fence/supersede":
+                rule_epoch = str(body.get("rule_epoch", "")).strip()
+                if not rule_epoch:
+                    raise ValueError("'rule_epoch' is required")
+                self._send_json(HTTPStatus.OK, self.server.pipeline.supersede_epoch_fence(rule_epoch))
+                return
+
+            if path == "/wreck/board/adjudicate":
+                rule_epoch = str(body.get("rule_epoch", "")).strip()
+                if not rule_epoch or "board_fence_revision" not in body:
+                    raise ValueError("'rule_epoch' and 'board_fence_revision' are required")
+                verdict = self.server.pipeline.adjudicate_board(
+                    rule_epoch=rule_epoch,
+                    board_fence_revision=int(body["board_fence_revision"]),
+                )
+                self._send_json(HTTPStatus.OK, verdict)
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: POST {path}"})
-        except (BatchConflictError, OptimisticLockError) as exc:
+        except (BatchConflictError, RetryExhaustedError, OptimisticLockError, EpochFenceConflictError) as exc:
             self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
         except KeyError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})

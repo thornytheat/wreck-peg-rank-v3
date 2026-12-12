@@ -11,10 +11,13 @@ from .service import (
     moment_variance,
     reduce_contributions,
     reduce_shifted_moments,
+    reduction_from_json,
+    reduction_to_json,
 )
 
 __all__ = [
     "FIXED_POINT_SCALE", "GradientContribution", "ShardReduction", "ShiftedMomentState",
     "empty_reduction", "fixed_point_to_float", "float_to_fixed_point", "merge_moment_states",
-    "merge_shard_reductions", "moment_mean", "moment_variance", "reduce_contributions", "reduce_shifted_moments",
+    "merge_shard_reductions", "moment_mean", "moment_variance", "reduce_contributions",
+    "reduce_shifted_moments", "reduction_from_json", "reduction_to_json",
 ]

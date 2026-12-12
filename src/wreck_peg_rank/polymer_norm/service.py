@@ -154,7 +154,8 @@ def normalize_record(
             masked.canonical_key, rec.specimen_id, rec.plan_code, rec.tank_slot, rec.shard_id,
             profile.rule_epoch, False, zeros, falses, falses, rec.target_retention,
             rec.is_keel_hardwood, rec.thickness_mm, rec.max_moisture_pct, rec.basic_density_g_cm3,
-            rec.bath_temp_c, rec.bath_conc_pct, rec.chloride_ppm,
+            rec.peg_molecular_weight, rec.bath_temp_c, rec.bath_conc_pct, rec.soak_duration_h,
+            rec.chloride_ppm,
         ), 0, 0, 0
 
     values: list[float] = []
@@ -178,7 +179,8 @@ def normalize_record(
         masked.canonical_key, rec.specimen_id, rec.plan_code, rec.tank_slot, rec.shard_id,
         profile.rule_epoch, True, tuple(values), tuple(missing_flags), tuple(extreme_flags),
         rec.target_retention, rec.is_keel_hardwood, rec.thickness_mm, rec.max_moisture_pct,
-        rec.basic_density_g_cm3, rec.bath_temp_c, rec.bath_conc_pct, rec.chloride_ppm,
+        rec.basic_density_g_cm3, rec.peg_molecular_weight, rec.bath_temp_c, rec.bath_conc_pct,
+        rec.soak_duration_h, rec.chloride_ppm,
     )
     return vec, miss_cnt, ext_cnt, zvar_cnt
 

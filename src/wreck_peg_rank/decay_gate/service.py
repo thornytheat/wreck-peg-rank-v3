@@ -34,6 +34,22 @@ def default_decay_gate_policy(config_path: Path | None = None) -> DecayGatePolic
         outlier_z_threshold=float(data.get("outlier_z_threshold", 4.2)),
         damped_outlier_weight=float(data.get("damped_outlier_weight", 0.05)),
         keel_long_tail_floor_weight=float(data.get("keel_long_tail_floor_weight", 0.85)),
+        bath_freezing_temp_c=float(data.get("bath_freezing_temp_c", 0.0)),
+        peg_molecular_weight_min_da=float(data.get("peg_molecular_weight_min_da", 200.0)),
+        peg_molecular_weight_max_da=float(data.get("peg_molecular_weight_max_da", 20000.0)),
+        min_soak_duration_h=float(data.get("min_soak_duration_h", 0.0)),
+    )
+
+
+_MISSING_SENTINELS = (-999.0, -9999.0, -1.0)
+
+
+def _is_measured(value: float | None) -> bool:
+    """A real sensor reading exists: missing (None/NaN/Inf) and sentinel values are not measurements."""
+    return (
+        value is not None
+        and math.isfinite(value)
+        and not any(abs(value - s) <= 1e-9 for s in _MISSING_SENTINELS)
     )
 
 
@@ -46,33 +62,53 @@ def _check_physical_safety(
         return False, "excessive_missing_sensors"
 
     moisture = vec.raw_moisture_pct
-    if moisture is not None and math.isfinite(moisture) and moisture not in (-999.0, -9999.0, -1.0):
+    if _is_measured(moisture):
+        assert moisture is not None
         if moisture < policy.moisture_min_pct:
             return False, "moisture_below_waterlogged_floor"
         if moisture > policy.moisture_max_pct:
             return False, "severe_decay_moisture_collapse"
 
     density = vec.raw_density_g_cm3
-    if density is not None and math.isfinite(density) and density not in (-999.0, -9999.0, -1.0):
+    if _is_measured(density):
+        assert density is not None
         if density < policy.basic_density_min_g_cm3:
             return False, "cell_wall_collapse_density"
         if density > policy.basic_density_max_g_cm3:
             return False, "sensor_drift_density_exceeded"
 
     temp = vec.raw_bath_temp_c
-    if temp is not None and math.isfinite(temp) and temp not in (-999.0, -9999.0, -1.0):
+    if _is_measured(temp):
+        assert temp is not None
+        # Frozen bath liquor is an absolute admission failure, independent of normal temp bounds.
+        if temp <= policy.bath_freezing_temp_c:
+            return False, "bath_liquor_frozen"
         if temp < policy.bath_temp_min_c or temp > policy.bath_temp_max_c:
             return False, "bath_temperature_out_of_bounds"
 
     conc = vec.raw_bath_conc_pct
-    if conc is not None and math.isfinite(conc) and conc not in (-999.0, -9999.0, -1.0):
+    if _is_measured(conc):
+        assert conc is not None
         if conc < policy.bath_conc_min_pct or conc > policy.bath_conc_max_pct:
             return False, "bath_concentration_out_of_bounds"
 
     chloride = vec.raw_chloride_ppm
-    if chloride is not None and math.isfinite(chloride) and chloride not in (-999.0, -9999.0, -1.0):
+    if _is_measured(chloride):
+        assert chloride is not None
         if chloride < 0.0 or chloride > policy.chloride_max_ppm:
             return False, "desalination_chloride_exceeded"
+
+    molecular_weight = vec.raw_peg_molecular_weight
+    if _is_measured(molecular_weight):
+        assert molecular_weight is not None
+        if molecular_weight < policy.peg_molecular_weight_min_da or molecular_weight > policy.peg_molecular_weight_max_da:
+            return False, "peg_molecular_weight_violation"
+
+    soak_duration = vec.raw_soak_duration_h
+    if _is_measured(soak_duration):
+        assert soak_duration is not None
+        if soak_duration <= policy.min_soak_duration_h:
+            return False, "zero_or_negative_soak_duration"
 
     return True, "physical_bounds_ok"
 
